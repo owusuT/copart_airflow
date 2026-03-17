@@ -1,8 +1,8 @@
-# Copart Airflow ETL Pipeline
+ Copart Airflow ETL Pipeline
 
 A production-ready Apache Airflow DAG for scraping Copart auction data from North Carolina locations and storing in PostgreSQL.
 
-## 🎯 Project Overview
+🎯 Project Overview
 
 This project transforms a standalone Python web scraper into a robust Airflow ETL pipeline that:
 - Scrapes vehicle auction data from 8 NC Copart locations
@@ -11,7 +11,7 @@ This project transforms a standalone Python web scraper into a robust Airflow ET
 - Generates summary reports
 - Runs daily with manual trigger capability
 
-## 📁 Project Structure
+📁 Project Structure
 
 ```
 copart_airflow/
@@ -26,62 +26,62 @@ copart_airflow/
 └── README.md                   # This file
 ```
 
-## 🚀 Quick Start
+🚀 Quick Start
 
-### Prerequisites
+Prerequisites
 - Docker & Docker Compose
 - Apache Airflow 2.x
 - PostgreSQL
 - Python 3.8+
 
-### Installation
+Installation
 
-1. **Clone Repository**
+1.Clone Repository
 ```bash
 git clone <repository-url>
 cd copart_airflow
 ```
 
-2. **Start PostgreSQL**
+2. Start PostgreSQL
 ```bash
 docker-compose up -d
 ```
 
-3. **Install Dependencies**
+3.Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-4. **Deploy DAG to Airflow**
+4. Deploy DAG to Airflow
 ```bash
 cp dags/ETlcopart.py $AIRFLOW_HOME/dags/
 ```
 
-5. **Configure Airflow Connection**
+5. Configure Airflow Connection
 - Access: `http://localhost:8081`
 - Add PostgreSQL connection: `postgres_default`
 - Host: localhost, Port: 5435, User: postgres, Password: postgres
 
-6. **Enable & Trigger DAG**
+6. Enable & Trigger DAG
 - Find `copart_scraping_pipeline` in Airflow UI
 - Toggle to enable
 - Click "Trigger DAG" for manual execution
 
-## 🏗️ Architecture
+ 🏗️ Architecture
 
-### DAG Components
-1. **setup_browser()** - Configures headless Chrome with anti-detection
-2. **get_auction_calendar_locations()** - Gets active auction locations
-3. **scrape_location_vehicles()** - Scrapes vehicles with pagination
-4. **load_data_to_postgres()** - Stores data in PostgreSQL
-5. **generate_summary_report()** - Creates execution summary
+DAG Components
+1. setup_browser() - Configures headless Chrome with anti-detection
+2. get_auction_calendar_locations() - Gets active auction locations
+3. scrape_location_vehicles() - Scrapes vehicles with pagination
+4. load_data_to_postgres() - Stores data in PostgreSQL
+5. generate_summary_report() - Creates execution summary
 
-### Data Flow
+Data Flow
 ```
 Browser Setup → Get Locations → Scrape Vehicles → Store in DB → Generate Report
 ```
 
-### Target Locations
+Target Locations
 - NC - China Grove
 - NC - Gastonia  
 - NC - Concord
@@ -91,7 +91,7 @@ Browser Setup → Get Locations → Scrape Vehicles → Store in DB → Generate
 - NC - Mocksville
 - NC - Lumberton
 
-## 📊 Database Schema
+ 📊 Database Schema
 
 ```sql
 CREATE TABLE copart_vehicles (
@@ -116,58 +116,57 @@ CREATE TABLE copart_vehicles (
 );
 ```
 
-## 🔧 Configuration
-
-### Environment Variables
+🔧 Configuration
+Environment Variables
 - `AIRFLOW__CORE__SQL_ALCHEMY_CONN`: PostgreSQL connection string
 - `AIRFLOW__WEBSERVER__WEB_SERVER_PORT`: 8081 (avoid conflicts)
 
-### DAG Settings
-- **Schedule**: Daily (`@daily`)
-- **Max Active Runs**: 1
-- **Retries**: 3 with 5-minute delay
-- **Timeout**: 30 minutes per task
+DAG Settings
+- Schedule: Daily (`@daily`)
+- Max Active Runs: 1
+- Retries: 3 with 5-minute delay
+- Timeout: 30 minutes per task
 
-## 🐛 Troubleshooting
+ 🐛 Troubleshooting
 
 See [DEBUGGING_JOURNEY.md](docs/DEBUGGING_JOURNEY.md) for detailed troubleshooting steps and common issues.
 
-## 📈 Monitoring
+📈 Monitoring
 
-### Airflow UI Metrics
+Airflow UI Metrics
 - DAG execution time
 - Task success/failure rates
 - Data volume processed
 - PostgreSQL connection health
 
-### Logging
+Logging
 - All tasks include detailed logging
 - Error handling with retry logic
 - Progress indicators for pagination
 
-## 🔄 Maintenance
+🔄 Maintenance
 
-### Regular Tasks
+Regular Tasks
 - Monitor Copart website structure changes
 - Update Chrome/ChromeDriver versions
 - Review PostgreSQL storage capacity
 - Check Airflow scheduler health
 
-### Scaling Considerations
+Scaling Considerations
 - Add more NC locations to `TARGET_LOCATIONS`
 - Implement parallel processing for multiple locations
 - Add data validation and quality checks
 - Implement incremental loading strategies
 
-## 📝 Development Notes
+📝 Development Notes
 
-### Key Challenges Solved
+Key Challenges Solved
 1. **Selenium Anti-Detection**: Custom headers and Chrome options
 2. **Pagination Logic**: Robust next-page detection with multiple selectors
 3. **Error Handling**: Comprehensive try-catch with cleanup
 4. **Data Extraction**: Flexible parsing for varying HTML structures
 
-### Future Enhancements
+Future Enhancements
 - Add vehicle image downloads
 - Implement price trend analysis
 - Add email notifications for failures
@@ -177,15 +176,6 @@ See [DEBUGGING_JOURNEY.md](docs/DEBUGGING_JOURNEY.md) for detailed troubleshooti
 
 This project is for educational and demonstration purposes. Please respect Copart's terms of service when scraping.
 
-## 🤝 Contributing
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
-
----
-
-**Last Updated**: March 17, 2026
-**Version**: 1.0.0
+Last Updated: March 17, 2026
+Version: 1.0.0
