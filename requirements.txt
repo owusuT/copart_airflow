@@ -1,0 +1,22 @@
+# Airflow DAG Requirements for Copart Scraper
+
+# Core Airflow Dependencies
+apache-airflow>=2.7.0
+apache-airflow-providers-postgres>=5.7.0
+apache-airflow-providers-http>=4.4.0
+
+# Web Scraping Dependencies
+selenium==4.41.0
+beautifulsoup4==4.14.3
+requests==2.32.5
+
+# Data Processing
+pandas==2.3.3
+numpy>=1.26.0
+
+# Database
+psycopg2-binary>=2.9.7
+
+# Utilities
+python-dateutil>=2.9.0
+pytz>=2026.1

@@ -1,0 +1,28 @@
+# Airflow Configuration for Copart Scraper
+
+# PostgreSQL Connection Configuration
+connections:
+  - conn_id: postgres_default
+    conn_type: postgres
+    host: localhost
+    port: 5435
+    schema: postgres
+    login: postgres
+    password: postgres
+    description: PostgreSQL connection for Copart vehicle data
+
+# Airflow Variables
+variables:
+  - key: copart_base_url
+    value: "https://www.copart.com"
+    description: Base URL for Copart website
+
+# Webserver Configuration
+webserver:
+  port: 8081
+  
+# Core Configuration
+core:
+  parallelism: 4
+  dag_concurrency: 4
+  max_active_runs_per_dag: 1
