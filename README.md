@@ -2,6 +2,10 @@
 
 The daily Airflow DAG checks eight North Carolina yards at 6 a.m. Eastern. Each yard runs and retries independently, with up to two browsers active. A yard commits only after pagination finishes. The final report counts the observations written by each yard.
 
+## Website scraping
+
+Use [Scrapling](https://github.com/D4Vinci/Scrapling) for new website scraping work. The current DAG uses Selenium and Beautiful Soup. When introducing Scrapling into the DAG, add the tested version to `requirements.txt` so the Airflow container installs it. Verify that the scraper still follows pagination and checks each lot's pickup location.
+
 ## North Carolina lots
 
 Only the eight configured North Carolina yards are requested. Before writing a
