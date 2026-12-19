@@ -1,11 +1,13 @@
+import logging
 import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 from psycopg2.extras import execute_values
 from selenium import webdriver
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -88,7 +90,62 @@ def read_pages(driver):
     return result
 
 
+def require_nc_yard(yard):
+    if yard["yard_id"] not in YARDS or YARDS[yard["yard_id"]] != yard["location"]:
+        raise ValueError("Yard must match a configured North Carolina yard")
+
+
+PICKUP_LABEL = re.compile(r"^(?:after sale )?pick[ -]?up location\s*:?\s*$", re.I)
+ADDRESS_STATE = re.compile(r"\b([A-Z]{2}|North Carolina)\s*,?\s+\d{5}(?:-\d{4})?\b", re.I)
+
+
+def pickup_state(html):
+    """Read the address immediately following Copart's pickup-location label."""
+    soup = BeautifulSoup(html, "html.parser")
+    states = set()
+    for label in soup.find_all(string=lambda s: s and PICKUP_LABEL.fullmatch(s.strip())):
+        # Keep the address bounded to the label's value. Other panels contain
+        # different addresses, such as the selling yard and delivery destination.
+        value = label.parent.find_next_sibling()
+        if value is None or value.name in {"h1", "h2", "h3", "h4", "h5", "label", "dt"}:
+            continue
+        address = value.get_text(" ", strip=True)
+        if re.search(r"\b(?:location|hours|shipping|delivery)\s*:", address, re.I):
+            continue
+        for match in ADDRESS_STATE.finditer(address):
+            state = match[1].upper()
+            states.add("NC" if state == "NORTH CAROLINA" else state)
+    return states.pop() if len(states) == 1 else None
+
+
+def confirmed_nc_lots(driver, rows):
+    confirmed = []
+    for row in rows:
+        lot_number, detail_url = row[0], row[7]
+        def is_detail(url):
+            parsed = urlsplit(url)
+            return (parsed.scheme == "https" and parsed.netloc in {"www.copart.com", "copart.com"}
+                    and re.match(rf"^/lot/{re.escape(lot_number)}(?:/|$)", parsed.path))
+
+        if not is_detail(detail_url):
+            raise ValueError(f"Unexpected details URL for lot {lot_number}")
+        driver.get(detail_url)
+        try:
+            state = WebDriverWait(driver, 10).until(
+                lambda browser: is_detail(browser.current_url) and pickup_state(browser.page_source)
+            )
+        except TimeoutException:
+            logging.warning("Skipping lot %s: pickup state could not be confirmed", lot_number)
+            continue
+        if state == "NC":
+            confirmed.append(row)
+        else:
+            logging.info("Skipping lot %s: pickup state %s", lot_number, state)
+    return confirmed
+
+
 def collect_yard(yard):
+    require_nc_yard(yard)
     query = urlencode({"location": yard["location"], "saleDate": "", "liveAuction": "false",
                        "from": "", "yardNum": yard["yard_id"]})
     options = webdriver.ChromeOptions()
@@ -98,7 +155,8 @@ def collect_yard(yard):
     options.binary_location = "/usr/bin/chromium"
     with webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=options) as driver:
         driver.get(f"{BASE}/saleListResult/{yard['yard_id']}/{yard['auction_date']}?{query}")
-        return read_pages(driver)
+        rows = read_pages(driver)
+        return confirmed_nc_lots(driver, rows)
 
 
 def ensure_schema(conn):
@@ -116,6 +174,7 @@ def ensure_schema(conn):
 
 
 def save_yard(conn, yard, rows):
+    require_nc_yard(yard)
     day = date.fromisoformat(yard["auction_date"])
     observed = datetime.now(timezone.utc)
     values = [(yard["yard_id"], day, yard["location"], *row, observed) for row in rows]

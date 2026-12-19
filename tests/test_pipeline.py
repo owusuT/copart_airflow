@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4
@@ -10,7 +11,8 @@ import psycopg2
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "dags"))
-from copart_pipeline import ensure_schema, parse_page, read_pages, save_yard
+from copart_pipeline import (collect_yard, confirmed_nc_lots, ensure_schema, parse_page,
+                             pickup_state, read_pages, save_yard)
 
 
 def fixture(name):
@@ -38,6 +40,32 @@ class Browser:
 
 
 class PipelineTests(unittest.TestCase):
+    def test_requires_configured_nc_yard(self):
+        for yard_id, location in [(123, "NC - Concord"), (356, "SC - Columbia")]:
+            yard = {"yard_id": yard_id, "location": location}
+            with self.assertRaises(ValueError):
+                collect_yard(yard)
+            with self.assertRaises(ValueError):
+                save_yard(None, yard, [])
+
+    def test_filters_by_pickup_address(self):
+        rows = [parse_page(fixture(name))[0] for name in ("concord", "raleigh-1", "raleigh-2")]
+        sale = "<p>Sale location: NC - Raleigh</p>"
+        label = "<strong>After sale pick up location:</strong>"
+        pages = {rows[0][7]: sale + label + "<p>Concord, North Carolina 28025</p>",
+                 rows[1][7]: sale + label + "<p>Columbia, SC 29201</p>",
+                 rows[2][7]: sale + label + "<p>Unavailable</p><p>Delivery: Raleigh NC 27601</p>"}
+        self.assertIsNone(pickup_state(pages[rows[2][7]]))
+
+        class Details:
+            def get(self, url):
+                self.current_url = url
+                self.page_source = pages[url]
+
+        from selenium.webdriver.support.ui import WebDriverWait
+        with patch("copart_pipeline.WebDriverWait", lambda driver, timeout: WebDriverWait(driver, 0)):
+            self.assertEqual(confirmed_nc_lots(Details(), rows), rows[:1])
+
     def test_page_values(self):
         row, = parse_page(fixture("concord"))
         self.assertEqual(row[:4], ("000101", "Example sedan", Decimal("2450.75"), 12400))

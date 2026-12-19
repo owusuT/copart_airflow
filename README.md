@@ -2,6 +2,15 @@
 
 The daily Airflow DAG checks eight North Carolina yards at 6 a.m. Eastern. Each yard runs and retries independently, with up to two browsers active. A yard commits only after pagination finishes. The final report counts the observations written by each yard.
 
+## North Carolina lots
+
+Only the eight configured North Carolina yards are requested. Before writing a
+lot, the scraper checks its Copart detail page for a pickup address in North
+Carolina. An out-of-state or unconfirmed pickup address is skipped and logged.
+This also applies to offsite lots sold through a North Carolina yard. The
+filter applies to new scrapes. Previously stored observations have no recorded
+pickup-state verification.
+
 ## Local deployment
 
 Run `docker compose up --build -d` and open [Airflow](http://localhost:8081). Use `docker compose logs airflow` for the standalone login details. Enable `copart_scraping_pipeline`. For manual runs, set the optional `auction_date` parameter (YYYY-MM-DD) to the intended sale day. Scheduled runs use the local date at the end of the scheduling interval.
