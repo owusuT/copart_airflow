@@ -10,6 +10,7 @@ import pendulum
 import requests
 from airflow.decorators import dag, task
 from airflow.hooks.base import BaseHook
+from airflow.models import Variable
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
 FOLDER = "134WpDKz2LHi51_gOQLtGCX5_JsVL1Vgs"
@@ -73,8 +74,17 @@ def retention():
         hook = PostgresHook(postgres_conn_id="copart_archive_supabase")
         with closing(hook.get_conn()) as conn, conn.cursor() as cur:
             cur.execute("SET TIME ZONE 'UTC'")
-            cur.execute("SELECT now() - interval '168 hours'")
-            cutoff = cur.fetchone()[0]
+            capacity = int(Variable.get("copart_database_capacity_bytes", default_var="2000000000"))
+            trigger = float(Variable.get("copart_archive_trigger_ratio", default_var="0.80"))
+            target = float(Variable.get("copart_archive_target_ratio", default_var="0.70"))
+            if capacity <= 0 or not 0 < target < trigger < 1:
+                raise ValueError("Archive settings require positive capacity and 0 < target < trigger < 1")
+            cur.execute("SELECT pg_database_size(current_database())")
+            pressure = cur.fetchone()[0] >= capacity * trigger
+            cur.execute("SELECT now(), now() - interval '168 hours'")
+            started, weekly_cutoff = cur.fetchone()
+            cutoff = started if pressure else weekly_cutoff
+            logging.info("Storage pressure archive=%s, capacity=%d", pressure, capacity)
             conn.commit()
             with drive_session() as session:
                 while True:
@@ -86,6 +96,8 @@ def retention():
                     rows = [row[0] for row in cur.fetchall()]
                     conn.commit()
                     if not rows:
+                        if pressure:
+                            logging.warning("No eligible Copart observations remain; database may contain other data")
                         break
                     file_id = upload_verified(session, rows)
                     cur.execute("""
@@ -98,6 +110,19 @@ def retention():
                     """, ("[" + ",".join(rows) + "]", cutoff))
                     count = cur.rowcount
                     conn.commit()
+                    if pressure:
+                        # Make deleted space reusable without requiring a table rewrite.
+                        conn.autocommit = True
+                        try:
+                            cur.execute("VACUUM public.copart_yard_observations")
+                        finally:
+                            conn.autocommit = False
+                        cur.execute("SELECT pg_database_size(current_database())")
+                        remaining = cur.fetchone()[0]
+                        conn.commit()
+                        if remaining <= capacity * target:
+                            logging.info("Database storage reached the configured target")
+                            break
                     logging.info("Drive file %s verified, %d of %d rows removed", file_id, count, len(rows))
                     if count == 0:
                         raise RuntimeError("No archived rows removed; check concurrent updates and permissions")
