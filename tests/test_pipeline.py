@@ -116,3 +116,32 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(rows[0][5:], ("numeric", "bigint"))
         self.assertEqual(rows[1][2:4], (None, None))
         self.assertEqual(rows[2][2:4], (Decimal("1.50"), 0))
+
+    @unittest.skipUnless(os.environ.get("COPART_TEST_DSN"), "requires disposable PostgreSQL")
+    def test_psycopg3_batch_commit_and_rollback(self):
+        try:
+            import psycopg
+        except ImportError:
+            self.skipTest("requires psycopg 3")
+        dsn = os.environ["COPART_TEST_DSN"]
+        schema = "copart_test_" + uuid4().hex
+        yard = dict(yard_id=356, location="NC - Concord", auction_date="2026-03-17")
+        row, = parse_page(fixture("concord"))
+        with psycopg.connect(dsn, autocommit=True) as observer:
+            observer.execute("CREATE SCHEMA " + schema)
+            try:
+                observer.execute("SET search_path TO " + schema)
+                options = "-csearch_path=" + schema
+                with psycopg.connect(dsn, options=options) as setup:
+                    ensure_schema(setup)
+                with psycopg.connect(dsn, options=options) as writer:
+                    self.assertEqual(save_yard(writer, yard, [row]), 1)
+                    updated = (*row[:2], Decimal("9.75"), *row[3:])
+                    self.assertEqual(save_yard(writer, yard, [updated]), 1)
+                    with self.assertRaises(psycopg.IntegrityError):
+                        save_yard(writer, yard, [row, ("invalid", *row[1:])])
+                    self.assertEqual(save_yard(writer, yard, []), 0)
+                    bids = observer.execute("SELECT current_bid FROM copart_yard_observations")
+                    self.assertEqual(bids.fetchall(), [(Decimal("9.75"),)])
+            finally:
+                observer.execute("DROP SCHEMA " + schema + " CASCADE")

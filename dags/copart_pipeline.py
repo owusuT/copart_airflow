@@ -5,7 +5,6 @@ from decimal import Decimal
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
-from psycopg2.extras import execute_values
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.service import Service
@@ -178,17 +177,23 @@ def save_yard(conn, yard, rows):
     day = date.fromisoformat(yard["auction_date"])
     observed = datetime.now(timezone.utc)
     values = [(yard["yard_id"], day, yard["location"], *row, observed) for row in rows]
-    with conn, conn.cursor() as cur:
-        if values:
-            execute_values(cur, """
+    if not values:
+        return 0
+    try:
+        with conn.cursor() as cur:
+            cur.executemany("""
                 INSERT INTO copart_yard_observations
                     (yard_id, auction_date, location, lot_number, vehicle_title, current_bid,
                      odometer_miles, vin, damage, sale_info_raw, url, image_url, scraped_at)
-                VALUES %s
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (yard_id, auction_date, lot_number) DO UPDATE SET
                     location = excluded.location, vehicle_title = excluded.vehicle_title,
                     current_bid = excluded.current_bid, odometer_miles = excluded.odometer_miles,
                     vin = excluded.vin, damage = excluded.damage, sale_info_raw = excluded.sale_info_raw,
                     url = excluded.url, image_url = excluded.image_url, scraped_at = excluded.scraped_at
             """, values)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return len(values)
